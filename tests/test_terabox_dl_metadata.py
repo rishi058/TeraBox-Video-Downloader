@@ -36,6 +36,13 @@ class TeraBoxProxyMetadataTests(unittest.TestCase):
             self.proxy_payload["verification"]["site_key"],
             terabox_dl.TERABOXDL_TURNSTILE_SITE_KEY,
         )
+        self.assertEqual(self.proxy_payload["verification"]["blocked_urls"], [
+            "*://*.doubleclick.net/*",
+            "*://*.googlesyndication.com/*",
+            "*://*.googleadservices.com/*",
+            "*://*.adtrafficquality.google/*",
+            "*://fundingchoicesmessages.google.com/*",
+        ])
 
     def test_accepts_legacy_nested_provider_response(self):
         payload = {"errno": 0, "list": [{"server_filename": "video.mp4"}]}

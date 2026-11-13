@@ -39,6 +39,13 @@ def _get_video_metadata(terabox_url: str) -> dict:
             "success_status": 200,
             "success_field": "success",
             "success_value": True,
+            "blocked_urls": [
+                "*://*.doubleclick.net/*",
+                "*://*.googlesyndication.com/*",
+                "*://*.googleadservices.com/*",
+                "*://*.adtrafficquality.google/*",
+                "*://fundingchoicesmessages.google.com/*",
+            ],
         },
     }
 
