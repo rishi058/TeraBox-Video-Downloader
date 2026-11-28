@@ -8,7 +8,7 @@ from telethon import Button
 from telethon.errors import FloodWaitError
 
 from .bot import bot, _cancellable, terabox_queue, _safe_send, active_tasks
-from .helpers import format_size, format_duration, extract_surl_exp
+from .helpers import format_size, format_duration, extract_surl_exp, format_user_error
 from firebase_db.cache import add_to_cache, search_in_cache
 from .progress_callbacks import make_download_progress_cb, make_upload_progress_cb
 from .thumbnails import prepare_video_preview
@@ -78,7 +78,7 @@ async def helper(event, terabox_url: str, is_hd: bool) -> None:
             info = await asyncio.to_thread(get_video_info, terabox_url, is_hd)
         except Exception as e:
             log.error(f"Metadata fetch failed for surl={surl}: {e}")
-            await _safe_send(status.edit, f"❌ Failed to get video info: {e}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
+            await _safe_send(status.edit, f"❌ {format_user_error(e, 'metadata')}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
             active_tasks.pop(task_key, None)
             return
         download_url = info["download_url"]
@@ -97,7 +97,8 @@ async def helper(event, terabox_url: str, is_hd: bool) -> None:
             buttons=cancel_btn,
         )
         callback = make_download_progress_cb(
-            status, filename, size_str, loop, cancel_btn, safe_send=_safe_send, chat_id=chat_id
+            status, filename, size_str, loop, cancel_btn, safe_send=_safe_send,
+            chat_id=chat_id, expected_total=file_size,
         )
         return await asyncio.to_thread(
             download_terabox_file_experimental,
@@ -116,7 +117,7 @@ async def helper(event, terabox_url: str, is_hd: bool) -> None:
     except Exception as first_error:
         if not using_cached_url:
             log.error(f"Download error for surl={surl}: {first_error}")
-            await _safe_send(status.edit, f"❌ Download failed: {first_error}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
+            await _safe_send(status.edit, f"❌ {format_user_error(first_error)}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
             active_tasks.pop(task_key, None)
             return
 
@@ -139,7 +140,7 @@ async def helper(event, terabox_url: str, is_hd: bool) -> None:
             return
         except Exception as retry_error:
             log.error("Refreshed download failed for surl=%s: %s", surl, retry_error)
-            await _safe_send(status.edit, f"❌ Download failed: {retry_error}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
+            await _safe_send(status.edit, f"❌ {format_user_error(retry_error)}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
             active_tasks.pop(task_key, None)
             return
 
@@ -216,7 +217,7 @@ async def helper(event, terabox_url: str, is_hd: bool) -> None:
     except Exception as e:
         log.error(f"Direct upload failed for surl={surl}: {e}")
         _cleanup_files(filepath, os.path.splitext(filepath)[0] + ".ts")
-        await _safe_send(status.edit, f"❌ Upload failed: {e}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
+        await _safe_send(status.edit, f"❌ {format_user_error(e, 'upload')}\n\nYou can try different *mode* to download.\nSwitch *mode* from /settings")
         active_tasks.pop(task_key, None)
         return
     finally:

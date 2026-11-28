@@ -3,6 +3,18 @@ import re
 # Generic URL detector — matches any http(s) link
 _GENERIC_URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
 
+# This ad-wrapper format exposes the original TeraBox share ID in its path.
+_TERASBOX_LINK_RE = re.compile(
+    r"https?://(?:www\.)?terasboxlink\.com/al/(1[A-Za-z0-9_-]+)",
+    re.IGNORECASE,
+)
+
+
+def _normalize_terabox_links(text: str) -> str:
+    """Resolve known wrapper links without visiting the ad-gated page."""
+    return _TERASBOX_LINK_RE.sub(r"https://www.terabox.com/s/\1", text)
+
+
 # Regex to match TeraBox share URLs and extract the SURL
 TERA_URL_RE = re.compile(
     r"https?://(?:[\w.-]+\.)?[\w.-]+\.[a-z]{2,}"
@@ -46,9 +58,23 @@ TERA_EXP_URL_RE = re.compile(
 
 # — Helpers ————————————————————————————————————————————————————————————————————————
 
+def format_user_error(error: Exception, stage: str = "download") -> str:
+    """Describe a failure without exposing exception text or service details."""
+    summary = {
+        "metadata": "Could not retrieve video information.",
+        "download": "Download failed.",
+        "upload": "Upload failed.",
+    }.get(stage, "Request failed.")
+    # Exception text is used only for classification, never in the reply.
+    details = str(error).lower()
+    if isinstance(error, TimeoutError) or "timed out" in details or "timeout" in details:
+        return f"{summary} The request timed out. Please try again."
+    return f"{summary} Please try again later."
+
+
 def extract_surl(text: str) -> str | None:
     """Extract the first SURL from a TeraBox URL in the message text."""
-    m = TERA_URL_RE.search(text)
+    m = TERA_URL_RE.search(_normalize_terabox_links(text))
     if m:
         return m.group("surl_path") or m.group("surl_param")
     return None
@@ -57,7 +83,7 @@ def extract_all_terabox_url(text: str) -> list[str]:
     """Extract all unique TeraBox URLs from the message text."""
     seen: set[str] = set()
     urls: list[str] = []
-    for m in TERA_URL_RE.finditer(text):
+    for m in TERA_URL_RE.finditer(_normalize_terabox_links(text)):
         url = m.group(0)
         if url and url not in seen:
             seen.add(url)
@@ -67,7 +93,7 @@ def extract_all_terabox_url(text: str) -> list[str]:
 
 def extract_surl_exp(text: str) -> str | None:
     """Extract the first SURL from an experimental-mode (/exp, /exphd) TeraBox URL."""
-    m = TERA_EXP_URL_RE.search(text)
+    m = TERA_EXP_URL_RE.search(_normalize_terabox_links(text))
     if m:
         return m.group("surl_path") or m.group("surl_param")
     return None
@@ -77,7 +103,7 @@ def extract_all_terabox_url_exp(text: str) -> list[str]:
     """Extract all unique TeraBox share URLs supported by /exp and /exphd."""
     seen: set[str] = set()
     urls: list[str] = []
-    for m in TERA_EXP_URL_RE.finditer(text):
+    for m in TERA_EXP_URL_RE.finditer(_normalize_terabox_links(text)):
         url = m.group(0)
         if url and url not in seen:
             seen.add(url)
@@ -88,7 +114,7 @@ def extract_all_surls(text: str) -> list[str]:
     """Extract all unique SURLs from TeraBox URLs in the message text."""
     seen: set[str] = set()
     surls: list[str] = []
-    for m in TERA_URL_RE.finditer(text):
+    for m in TERA_URL_RE.finditer(_normalize_terabox_links(text)):
         surl = m.group("surl_path") or m.group("surl_param")
         if surl and surl not in seen:
             seen.add(surl)

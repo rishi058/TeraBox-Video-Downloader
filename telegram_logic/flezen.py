@@ -10,7 +10,7 @@ from telethon.errors import FloodWaitError
 from .bot import (
     bot, _cancellable, terabox_queue, _safe_send, active_tasks,
 )
-from .helpers import format_size, format_duration
+from .helpers import format_size, format_duration, format_user_error
 from firebase_db.cache import add_to_cache, search_in_cache
 from .progress_callbacks import make_download_progress_cb, make_upload_progress_cb
 from .thumbnails import prepare_video_preview
@@ -88,7 +88,7 @@ async def _fz_helper(event, flezen_url: str) -> None:
             info = await asyncio.to_thread(get_flezen_info, flezen_url)
         except Exception as e:
             log.error(f"Flezen metadata fetch failed for {link_id}: {e}")
-            await _safe_send(status.edit, f"❌ Failed to get video info: {e}")
+            await _safe_send(status.edit, f"❌ {format_user_error(e, 'metadata')}")
             active_tasks.pop(task_key, None)
             return
         download_url = info["download_url"]
@@ -126,7 +126,7 @@ async def _fz_helper(event, flezen_url: str) -> None:
     except Exception as first_error:
         if not using_cached_url:
             log.error("Download error for %s: %s", link_id, first_error)
-            await _safe_send(status.edit, f"❌ Download failed: {first_error}")
+            await _safe_send(status.edit, f"❌ {format_user_error(first_error)}")
             active_tasks.pop(task_key, None)
             return
 
@@ -147,7 +147,7 @@ async def _fz_helper(event, flezen_url: str) -> None:
             return
         except Exception as retry_error:
             log.error("Refreshed download failed for %s: %s", link_id, retry_error)
-            await _safe_send(status.edit, f"❌ Download failed: {retry_error}")
+            await _safe_send(status.edit, f"❌ {format_user_error(retry_error)}")
             active_tasks.pop(task_key, None)
             return
 
@@ -222,7 +222,7 @@ async def _fz_helper(event, flezen_url: str) -> None:
     except Exception as e:
         log.error(f"Direct upload failed for {link_id}: {e}")
         _cleanup_files(filepath, os.path.splitext(filepath)[0] + ".ts")
-        await _safe_send(status.edit, f"❌ Upload failed: {e}")
+        await _safe_send(status.edit, f"❌ {format_user_error(e, 'upload')}")
         active_tasks.pop(task_key, None)
         return
     finally:

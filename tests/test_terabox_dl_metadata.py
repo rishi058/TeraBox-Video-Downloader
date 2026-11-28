@@ -5,13 +5,13 @@ from teraboxDL import terabox_dl
 
 
 class TeraBoxProxyMetadataTests(unittest.TestCase):
-    def _metadata_from(self, proxy_response):
+    def _metadata_from(self, proxy_response, provider_url="https://provider.test"):
         response = Mock(status_code=200)
         response.json.return_value = proxy_response
 
         with (
             patch.object(terabox_dl, "PROXY_URL", "https://proxy.test"),
-            patch.object(terabox_dl, "THIRD_PARTY_TERABOXDL_URL", "https://provider.test"),
+            patch.object(terabox_dl, "THIRD_PARTY_TERABOXDL_URL", provider_url),
             patch.object(terabox_dl.random, "uniform", return_value=0),
             patch.object(terabox_dl.time, "sleep"),
             patch.object(terabox_dl.requests, "post", return_value=response) as post,
@@ -24,6 +24,7 @@ class TeraBoxProxyMetadataTests(unittest.TestCase):
         payload = {"errno": 0, "list": [{"server_filename": "video.mp4"}]}
 
         self.assertEqual(self._metadata_from(payload), payload)
+        self.assertEqual(self.proxy_payload["base_url"], "https://provider.test")
         self.assertEqual(
             self.proxy_payload["verification"]["trigger"],
             {
@@ -43,6 +44,18 @@ class TeraBoxProxyMetadataTests(unittest.TestCase):
             "*://*.adtrafficquality.google/*",
             "*://fundingchoicesmessages.google.com/*",
         ])
+
+    def test_normalizes_www_provider_to_avoid_post_redirect(self):
+        payload = {"errno": 0, "list": []}
+        for provider_url in ("https://www.teraboxdl.site", "https://www.teraboxdl.site/"):
+            with self.subTest(provider_url=provider_url):
+                self.assertEqual(self._metadata_from(payload, provider_url), payload)
+                self.assertEqual(self.proxy_payload["base_url"], "https://teraboxdl.site/")
+
+    def test_preserves_canonical_provider_url(self):
+        payload = {"errno": 0, "list": []}
+        self.assertEqual(self._metadata_from(payload, "https://teraboxdl.site/"), payload)
+        self.assertEqual(self.proxy_payload["base_url"], "https://teraboxdl.site/")
 
     def test_accepts_legacy_nested_provider_response(self):
         payload = {"errno": 0, "list": [{"server_filename": "video.mp4"}]}

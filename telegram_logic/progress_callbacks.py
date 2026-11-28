@@ -14,8 +14,8 @@ def _next_progress_delay() -> float:
     jitter = random.uniform(-PROGRESS_UPDATE_JITTER, PROGRESS_UPDATE_JITTER)
     return max(1.0, PROGRESS_UPDATE_INTERVAL + jitter)
 
-def make_download_progress_cb(status_msg, filename, size_str, loop, cancel_btn=None, safe_send=None, chat_id=None):
-    """Create a progress callback for the download phase."""
+def make_download_progress_cb(status_msg, filename, size_str, loop, cancel_btn=None, safe_send=None, chat_id=None, expected_total=0):
+    """Create a download callback, falling back to the metadata's byte total."""
     next_update_at = [time.time() + random.uniform(0, PROGRESS_UPDATE_JITTER)]
 
     async def _update(text):
@@ -28,11 +28,12 @@ def make_download_progress_cb(status_msg, filename, size_str, loop, cancel_btn=N
             pass
 
     def callback(current, total):
+        total = total or expected_total
         now = time.time()
         if (now < next_update_at[0]) and (current < total):
             return
         next_update_at[0] = now + _next_progress_delay()
-        pct = current / total * 100 if total else 0
+        pct = min(current / total * 100, 100) if total else 0
         downloaded = format_size(current)
         total_str = format_size(total) if total else size_str
         text = (

@@ -22,9 +22,15 @@ def _get_video_metadata(terabox_url: str) -> dict:
     if not THIRD_PARTY_TERABOXDL_URL:
         raise Exception("THIRD_PARTY_TERABOXDL_URL not found in ENV")
 
+    # The provider's www alias now 301-redirects POSTs, causing requests to
+    # retry them as GETs and lose the verification/metadata JSON payload.
+    base_url = THIRD_PARTY_TERABOXDL_URL
+    if base_url.rstrip("/") == "https://www.teraboxdl.site":
+        base_url = "https://teraboxdl.site/"
+
     payload = {
         "cmd": "request.post2",
-        "base_url": f"{THIRD_PARTY_TERABOXDL_URL}",
+        "base_url": base_url,
         "post_endpoint": "api/proxy",
         "post_json_body": json.dumps({"url": terabox_url}),
         "verification": {
