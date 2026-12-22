@@ -33,6 +33,9 @@ def _get_video_metadata(terabox_url: str) -> dict:
         "base_url": base_url,
         "post_endpoint": "api/proxy",
         "post_json_body": json.dumps({"url": terabox_url}),
+        # Metadata lookup is read-only, so retrying after a lost POST response
+        # cannot duplicate a download, payment, or other mutation.
+        "retry_safe": True,
         "verification": {
             "trigger": {
                 "status_code": 403,
@@ -74,6 +77,12 @@ def _get_video_metadata(terabox_url: str) -> dict:
             "Time taken: %s, for proxy URL to return data",
             response_dict["time_taken"],
         )
+
+    # HTTP 200 describes transport to the proxy, not successful verification.
+    # Do not unwrap the stale target 403 body when the proxy reports a failure.
+    if response_dict.get("status") == "error":
+        message = response_dict.get("message") or "The proxy could not complete the request."
+        raise RuntimeError(f"Metadata proxy failed: {message}")
 
     # The proxy formerly wrapped provider data as
     # {"target_url_response": {"body": {...}}}. It now returns the provider

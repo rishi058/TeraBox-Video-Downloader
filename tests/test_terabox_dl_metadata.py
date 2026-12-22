@@ -25,6 +25,7 @@ class TeraBoxProxyMetadataTests(unittest.TestCase):
 
         self.assertEqual(self._metadata_from(payload), payload)
         self.assertEqual(self.proxy_payload["base_url"], "https://provider.test")
+        self.assertIs(self.proxy_payload["retry_safe"], True)
         self.assertEqual(
             self.proxy_payload["verification"]["trigger"],
             {
@@ -52,6 +53,12 @@ class TeraBoxProxyMetadataTests(unittest.TestCase):
                 self.assertEqual(self._metadata_from(payload, provider_url), payload)
                 self.assertEqual(self.proxy_payload["base_url"], "https://teraboxdl.site/")
 
+    def test_does_not_override_solver_outbound_proxy_configuration(self):
+        payload = {"errno": 0, "list": []}
+        for _ in range(2):
+            self._metadata_from(payload)
+            self.assertNotIn("proxy", self.proxy_payload)
+
     def test_preserves_canonical_provider_url(self):
         payload = {"errno": 0, "list": []}
         self.assertEqual(self._metadata_from(payload, "https://teraboxdl.site/"), payload)
@@ -65,6 +72,32 @@ class TeraBoxProxyMetadataTests(unittest.TestCase):
         }
 
         self.assertEqual(self._metadata_from(proxy_response), payload)
+
+    def test_reports_proxy_failure_instead_of_stale_target_error(self):
+        proxy_response = {
+            "status": "error",
+            "message": "Browser verification failed; see service logs for details.",
+            "time_taken": "21 sec",
+            "target_url_response": {
+                "status_code": 403,
+                "body": {"error": "Verification required", "code": "CHALLENGE_REQUIRED"},
+            },
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "Metadata proxy failed: Browser verification failed") as raised:
+            self._metadata_from(proxy_response)
+        self.assertNotIn("Verification required", str(raised.exception))
+
+    def test_proxy_failure_without_message_has_a_useful_fallback(self):
+        with self.assertRaisesRegex(RuntimeError, "The proxy could not complete the request"):
+            self._metadata_from({"status": "error", "message": None})
+
+    def test_successful_proxy_envelope_still_returns_metadata(self):
+        payload = {"errno": 0, "list": [{"server_filename": "video.mp4"}]}
+        self.assertEqual(self._metadata_from({
+            "status": "ok", "message": "OK",
+            "target_url_response": {"status_code": 200, "body": payload},
+        }), payload)
 
     def test_reports_provider_errno(self):
         with patch.object(terabox_dl, "_get_video_metadata", return_value={"errno": 2, "errmsg": "invalid link"}):
